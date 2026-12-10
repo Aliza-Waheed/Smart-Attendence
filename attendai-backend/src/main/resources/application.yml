@@ -1,0 +1,112 @@
+spring:
+  application:
+    name: attendai-backend
+  profiles:
+    active: dev
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+  # SMTP for password-reset emails. All values overridable via SPRING_MAIL_* env
+  # vars on the deployed Space. Defaults assume Gmail SMTP.
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+  error:
+    include-message: always
+    include-binding-errors: always
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-me-this-is-a-development-only-secret-do-not-use-in-production-please}
+    access-token-expiration-ms: 900000      # 15 minutes
+    refresh-token-expiration-ms: 604800000  # 7 days
+    issuer: attendai
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+  ai:
+    base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    service-key: ${AI_SERVICE_KEY:dev-service-key}
+    timeout-seconds: 10
+    # Set to false once the Python FastAPI AI service is running.
+    use-stub: ${AI_USE_STUB:true}
+  attendance:
+    default-challenge-duration-seconds: 60
+    minimum-percentage: 75
+    risk-thresholds:
+      low: 30
+      medium: 60
+      high: 80
+    # Marks submitted this many minutes after the session started are LATE.
+    late-after-minutes: ${APP_LATE_AFTER_MINUTES:10}
+    # Also email attendance notifications (absent / late / low attendance).
+    # Delivery uses the same transport as password-reset mail (app.mail).
+    notify-by-email: ${APP_NOTIFY_BY_EMAIL:true}
+  password-reset:
+    # Where the email's "reset link" points. Frontend reads ?token=... from URL.
+    # Defaults to the deployed frontend; set APP_RESET_URL_BASE locally for dev.
+    reset-url-base: ${APP_RESET_URL_BASE:https://attendai-ecru.vercel.app/reset-password}
+    token-expiration-minutes: ${APP_RESET_TOKEN_EXPIRATION_MINUTES:30}
+    # From: address on the outbound mail. For Brevo this MUST be a verified
+    # sender in the Brevo account; for Gmail SMTP it must match SPRING_MAIL_USERNAME.
+    mail-from: ${APP_RESET_MAIL_FROM:no-reply@attendai.local}
+  mail:
+    # auto | brevo | smtp | log  (auto = Brevo if BREVO_API_KEY set, else log the link)
+    provider: ${MAIL_PROVIDER:auto}
+    # Brevo (HTTPS) API key — HF Spaces block SMTP, so this is the deploy path.
+    brevo-api-key: ${BREVO_API_KEY:}
+    from-name: ${APP_MAIL_FROM_NAME:AttendAI}
+  geofence:
+    # University of Haripur - main campus (Hattar Road, near Swat Chowk, Haripur).
+    # Used as the map centre and as the campus-wide fallback fence.
+    campus-name: ${APP_CAMPUS_NAME:University of Haripur}
+    latitude: ${APP_GEOFENCE_LAT:33.978167}
+    longitude: ${APP_GEOFENCE_LNG:72.912694}
+    radius-meters: ${APP_GEOFENCE_RADIUS_METERS:600}
+    # Extra slack added to the campus radius to absorb GPS inaccuracy.
+    accuracy-buffer-meters: ${APP_GEOFENCE_BUFFER_METERS:80}
+    # ---- Classroom geofence (per session, set by the teacher) ----
+    default-classroom-radius-meters: ${APP_CLASSROOM_RADIUS_METERS:15}
+    # Max GPS slack added to a classroom radius (keep small: rooms are 10-20 m).
+    classroom-accuracy-buffer-meters: ${APP_CLASSROOM_BUFFER_METERS:10}
+    # ---- Anti fake-GPS ----
+    # Fixes less precise than this cannot prove classroom presence -> refused.
+    max-accuracy-meters: ${APP_GEOFENCE_MAX_ACCURACY_METERS:50}
+    # Faster than this between two fixes = teleport (fake GPS). 50 m/s = 180 km/h.
+    max-travel-speed-mps: ${APP_GEOFENCE_MAX_SPEED_MPS:50}
+    travel-window-seconds: ${APP_GEOFENCE_TRAVEL_WINDOW_SECONDS:1800}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    root: INFO
+    com.attendai: DEBUG
+    org.springframework.security: INFO
+    org.hibernate.SQL: DEBUG
