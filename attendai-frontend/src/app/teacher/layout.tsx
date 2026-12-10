@@ -17,7 +17,7 @@ const nav: NavItem[] = [
   { href: "/teacher/notifications", label: "Notifications", icon: Bell, section: "Engage" },
   { href: "/teacher/analytics", label: "Analytics", icon: PieChart, section: "Insights" },
   { href: "/teacher/reports", label: "Reports", icon: FileBarChart, section: "Insights" },
-  { href: "/teacher/alerts", label: "Proxy Alerts", icon: ShieldAlert, badge: 3, section: "Insights" },
+  { href: "/teacher/alerts", label: "Proxy Alerts", icon: ShieldAlert, section: "Insights" },
   { href: "/teacher/help", label: "Help", icon: LifeBuoy, section: "Account" },
   { href: "/teacher/settings", label: "Settings", icon: Settings, section: "Account" },
 ];

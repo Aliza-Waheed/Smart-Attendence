@@ -3,13 +3,17 @@ import { Providers } from "@/components/Providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AttendAI · Smart Attendance Management",
+  title: "University of Haripur · Smart Attendance",
   description:
-    "AI-based attendance platform: live challenge verification, face recognition, device trust, and proxy detection.",
+    "AI-based attendance system for the University of Haripur: classroom geo-fencing, QR / face verification, " +
+    "fake-GPS protection, late / absent reports and automatic notifications.",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
   },
 };
+
+// Mobile browsers: tint the address bar with the university green.
+export const viewport = { themeColor: "#0B703A", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

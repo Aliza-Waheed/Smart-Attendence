@@ -15,7 +15,7 @@ const nav: NavItem[] = [
   { href: "/student/courses", label: "My Courses", icon: BookOpen, section: "Attend" },
   { href: "/student/history", label: "Attendance History", icon: ClipboardList, section: "Attend" },
   { href: "/student/announcements", label: "Announcements", icon: Megaphone, section: "Engage" },
-  { href: "/student/notifications", label: "Notifications", icon: Bell, badge: 2, section: "Engage" },
+  { href: "/student/notifications", label: "Notifications", icon: Bell, section: "Engage" },
   { href: "/student/face", label: "Face Profile", icon: ScanFace, section: "Account" },
   { href: "/student/help", label: "Help", icon: LifeBuoy, section: "Account" },
   { href: "/student/settings", label: "Settings", icon: Settings, section: "Account" },

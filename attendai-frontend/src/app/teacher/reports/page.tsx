@@ -8,6 +8,7 @@ import {
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { LateAbsentReport } from "@/components/reports/LateAbsentReport";
 
 type ReportFormat = "csv" | "xlsx" | "pdf";
 
@@ -139,6 +140,10 @@ export default function TeacherReportsPage() {
           </div>
         </Card>
       ) : null}
+
+      {/* Late / absent report (auto-ABSENT on session close, LATE after the threshold) */}
+      <h2 className="font-display text-2xl text-ink-900 mt-8">Late &amp; absent report</h2>
+      <LateAbsentReport />
     </>
   );
 }

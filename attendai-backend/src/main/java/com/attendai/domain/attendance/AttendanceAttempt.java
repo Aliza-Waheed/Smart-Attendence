@@ -70,4 +70,18 @@ public class AttendanceAttempt extends Auditable {
 
     @Column(name = "user_agent", length = 300)
     private String userAgent;
+
+    // ---- Reported location (anti-spoofing: impossible travel, shared coordinates) ----
+
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
+    @Column(name = "location_accuracy")
+    private Double locationAccuracy;
+
+    @Column(name = "distance_meters")
+    private Double distanceMeters;
 }

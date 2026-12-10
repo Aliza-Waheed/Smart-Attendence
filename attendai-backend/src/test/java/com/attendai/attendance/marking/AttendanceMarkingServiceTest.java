@@ -7,6 +7,8 @@ import com.attendai.attendance.verification.FaceVerifier;
 import com.attendai.attendance.verification.RiskScorer;
 import com.attendai.common.exception.ApiException;
 import com.attendai.common.exception.BusinessRuleException;
+import com.attendai.config.AppProperties;
+import com.attendai.modules.notification.NotificationService;
 import com.attendai.domain.attendance.*;
 import com.attendai.domain.course.Course;
 import com.attendai.domain.course.Section;
@@ -48,6 +50,8 @@ class AttendanceMarkingServiceTest {
     @Mock FaceVerifier faceVerifier;
     @Mock RiskScorer riskScorer;
     @Mock SessionEventPublisher eventPublisher;
+    @Mock AppProperties props;
+    @Mock NotificationService notificationService;
 
     @InjectMocks AttendanceMarkingService service;
 
@@ -56,7 +60,7 @@ class AttendanceMarkingServiceTest {
     private AttendanceChallenge challenge;
     private final MarkAttendanceRequest req = new MarkAttendanceRequest(
             301L, 901L, "ABC123", "qr-token-xyz", "fake-base64-image-data", "device-uuid",
-            null, null, null);
+            null, null, null, null);
 
     @BeforeEach
     void setUp() {
@@ -133,9 +137,11 @@ class AttendanceMarkingServiceTest {
 
     @Test
     void rejectsWhenCodeMismatch() {
+        // QR_FACE_DEVICE validates the QR token (not the typed code), so a
+        // wrong QR token is what must be rejected here.
         MarkAttendanceRequest bad = new MarkAttendanceRequest(
-                301L, 901L, "WRONG", "qr-token-xyz", "fake", "device-uuid",
-                null, null, null);
+                301L, 901L, "ABC123", "WRONG-QR", "fake", "device-uuid",
+                null, null, null, null);
         assertThatThrownBy(() -> service.mark(10L, bad, "127.0.0.1", "ua"))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("does not match");
@@ -194,6 +200,69 @@ class AttendanceMarkingServiceTest {
         MarkAttendanceResponse resp = service.mark(10L, req, "127.0.0.1", "ua");
         assertThat(resp.status()).isEqualTo(AttendanceStatus.SUSPICIOUS);
         assertThat(resp.riskLevel()).isEqualTo("CRITICAL");
+    }
+
+    // ---------------------------------------------------------------- geofence
+
+    /** Classroom pinned at (33.978167, 72.912694) with a 15 m radius. */
+    private void pinClassroom() {
+        session.setClassroomName("CS Block - Room 101");
+        session.setClassroomLatitude(33.978167);
+        session.setClassroomLongitude(72.912694);
+        session.setClassroomRadiusMeters(15);
+        session.setRequireLocation(true);
+        lenient().when(props.geofence()).thenReturn(new AppProperties.Geofence(
+                "University of Haripur", 33.978167, 72.912694, 600, 80, 15, 10, 50, 50, 1800));
+    }
+
+    private MarkAttendanceRequest withLocation(double lat, double lng, Double accuracy) {
+        return new MarkAttendanceRequest(301L, 901L, "ABC123", "qr-token-xyz", "fake-base64-image-data",
+                "device-uuid", lat, lng, accuracy, null);
+    }
+
+    @Test
+    void classroomFence_insideRadius_marksPresent() {
+        pinClassroom();
+        // ~5.6 m north of the classroom centre, ±8 m accuracy.
+        MarkAttendanceResponse resp = service.mark(10L, withLocation(33.9782173, 72.9126941, 8.0), "ip", "ua");
+        assertThat(resp.status()).isEqualTo(AttendanceStatus.PRESENT);
+        assertThat(resp.distanceMeters()).isLessThan(15.0);
+    }
+
+    @Test
+    void classroomFence_outsideRadius_onCampus_isRejected() {
+        pinClassroom();
+        // ~120 m away: still inside the university, but not inside the classroom.
+        assertThatThrownBy(() -> service.mark(10L, withLocation(33.9792473, 72.9126941, 6.0), "ip", "ua"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("You are outside classroom range. Attendance cannot be marked.");
+    }
+
+    @Test
+    void classroomFence_missingLocation_isRejected() {
+        pinClassroom();
+        assertThatThrownBy(() -> service.mark(10L, req, "ip", "ua"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("requires your location");
+    }
+
+    @Test
+    void classroomFence_mockedLocation_isRejected() {
+        pinClassroom();
+        MarkAttendanceRequest mocked = new MarkAttendanceRequest(301L, 901L, "ABC123", "qr-token-xyz",
+                "fake-base64-image-data", "device-uuid", 33.9782173, 72.9126941, 5.0, true);
+        assertThatThrownBy(() -> service.mark(10L, mocked, "ip", "ua"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Fake GPS");
+    }
+
+    @Test
+    void markAfterLateThreshold_isRecordedLate() {
+        session.setStartTime(Instant.now().minusSeconds(20 * 60));
+        lenient().when(props.attendance()).thenReturn(new AppProperties.Attendance(
+                60, 75, new AppProperties.RiskThresholds(30, 60, 80), 10, false));
+        MarkAttendanceResponse resp = service.mark(10L, req, "ip", "ua");
+        assertThat(resp.status()).isEqualTo(AttendanceStatus.LATE);
     }
 
     @Test

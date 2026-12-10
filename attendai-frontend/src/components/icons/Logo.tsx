@@ -1,11 +1,11 @@
 import { type SVGProps } from "react";
 
 /**
- * AttendAI logo mark. A stylised "A" whose crossbar is a checkmark — embeds
- * the attendance concept (mark = check) into the wordmark's first letter.
+ * University of Haripur Smart Attendance logo mark (university green). A
+ * stylised "A" whose crossbar is a checkmark — attendance = check.
  *
  * - `variant="mark"` renders only the icon (square)
- * - `variant="wordmark"` renders icon + "AttendAI" text
+ * - `variant="wordmark"` renders icon + "UoH Smart Attendance" text
  */
 export function Logo({
   variant = "wordmark",
@@ -23,13 +23,13 @@ export function Logo({
       >
         <defs>
           <linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#0A84FF" />
-            <stop offset="60%" stopColor="#0066E6" />
-            <stop offset="100%" stopColor="#003A85" />
+            <stop offset="0%" stopColor="#0F8A47" />
+            <stop offset="60%" stopColor="#0B703A" />
+            <stop offset="100%" stopColor="#064424" />
           </linearGradient>
           <linearGradient id="logoInk" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="100%" stopColor="#EAF4FF" />
+            <stop offset="100%" stopColor="#E9F6EE" />
           </linearGradient>
         </defs>
         {/* Rounded-square plate with subtle gradient + inner highlight */}
@@ -72,10 +72,10 @@ export function Logo({
       <Logo variant="mark" className="h-8 w-8" />
       <span className="flex flex-col leading-none">
         <span className="font-display text-[1.35rem] tracking-tight text-ink-900">
-          Attend<span className="italic text-brand-600">AI</span>
+          UoH <span className="italic text-brand-600">Attend</span>
         </span>
         <span className="text-[0.62rem] uppercase tracking-[0.16em] text-ink-400">
-          Smart Attendance
+          University of Haripur
         </span>
       </span>
     </span>

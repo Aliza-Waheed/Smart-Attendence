@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   Radio, Plus, Play, Square, RefreshCw, Loader2, AlertCircle, Clock,
-  Users, Hash, MapPin, Trash2, BookOpen, ChevronRight,
+  Users, Hash, MapPin, Trash2, BookOpen, ChevronRight, QrCode, KeyRound, ScanFace,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -12,8 +12,21 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { useTeacherSessions, useTeacherCourses, useSessionLive, qk } from "@/lib/hooks";
-import { api, ApiError, type TeacherSession, type ChallengeInfo, type TeacherCourseOption } from "@/lib/api";
+import {
+  api, ApiError, modeNeedsQr, modeNeedsFace,
+  type TeacherSession, type ChallengeInfo, type TeacherCourseOption, type VerificationMode,
+} from "@/lib/api";
+import { ClassroomPicker, emptyClassroom, type ClassroomValue } from "@/components/geo/ClassroomPicker";
+import { ChallengeQr } from "@/components/qr/ChallengeQr";
 import { cn } from "@/lib/cn";
+
+/** Verification options a teacher can choose. Face recognition and QR are optional. */
+const MODES: { value: VerificationMode; label: string; hint: string }[] = [
+  { value: "CODE_FACE", label: "Live code + Face", hint: "Student types the code and passes face recognition" },
+  { value: "QR_FACE", label: "QR scan + Face", hint: "Student scans the QR on screen and passes face recognition" },
+  { value: "CODE_ONLY", label: "Live code only", hint: "No face check (geo-fence still applies)" },
+  { value: "QR_ONLY", label: "QR scan only", hint: "No face check (geo-fence still applies)" },
+];
 
 const fieldCls = "block w-full h-11 px-3.5 rounded-xl bg-white/70 border border-ink-200/60 text-sm text-ink-900 outline-none focus:bg-white focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500";
 
@@ -31,6 +44,8 @@ export default function TeacherSessionsPage() {
   const [createFor, setCreateFor] = useState<ClassRef | null>(null);
   const [title, setTitle] = useState("");
   const [requireLocation, setRequireLocation] = useState(false);
+  const [mode, setMode] = useState<VerificationMode>("CODE_FACE");
+  const [classroom, setClassroom] = useState<ClassroomValue>(emptyClassroom());
   const [err, setErr] = useState<string | null>(null);
 
   // Delete confirm
@@ -62,13 +77,34 @@ export default function TeacherSessionsPage() {
     return Array.from(map.values());
   }, [assignments, sessions]);
 
-  const openCreate = (cls: ClassRef) => { setCreateFor(cls); setTitle(""); setRequireLocation(false); setErr(null); };
+  const openCreate = (cls: ClassRef) => {
+    setCreateFor(cls); setTitle(""); setRequireLocation(false); setMode("CODE_FACE");
+    setClassroom(emptyClassroom()); setErr(null);
+  };
 
   const createSession = async () => {
     if (!createFor) return;
+    const pinned = classroom.enabled;
+    if (pinned && (classroom.latitude == null || classroom.longitude == null
+        || !Number.isFinite(classroom.latitude) || !Number.isFinite(classroom.longitude))) {
+      setErr("Set the classroom location (use your current location or enter coordinates), or turn the geo-fence off.");
+      return;
+    }
     setErr(null); setBusy(true);
     try {
-      await api.teacher.createSession({ courseId: createFor.courseId, sectionId: createFor.sectionId, sessionTitle: title.trim() || undefined, requireLocation });
+      await api.teacher.createSession({
+        courseId: createFor.courseId,
+        sectionId: createFor.sectionId,
+        sessionTitle: title.trim() || undefined,
+        verificationMode: mode,
+        requireLocation: pinned || requireLocation,
+        ...(pinned ? {
+          classroomName: classroom.name.trim() || undefined,
+          classroomLatitude: classroom.latitude!,
+          classroomLongitude: classroom.longitude!,
+          classroomRadiusMeters: classroom.radiusMeters,
+        } : {}),
+      });
       setCreateFor(null);
       refresh();
     } catch (e) {
@@ -205,13 +241,33 @@ export default function TeacherSessionsPage() {
             <label className="block text-xs font-medium text-ink-500 uppercase tracking-wide">Title (optional)</label>
             <input className={fieldCls} placeholder="e.g. Week 7 Lecture" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
-          <label className="flex items-start gap-3 p-3 rounded-xl bg-brand-50/50 ring-1 ring-brand-100 cursor-pointer">
-            <input type="checkbox" className="size-4 accent-brand-600 mt-0.5" checked={requireLocation} onChange={(e) => setRequireLocation(e.target.checked)} />
-            <span className="text-sm">
-              <span className="inline-flex items-center gap-1.5 font-medium text-ink-900"><MapPin className="size-3.5 text-brand-600" /> Require on-campus location</span>
-              <span className="block text-xs text-ink-500 mt-0.5">Students must be on campus (within the geofence) to mark — blocks remote proxies.</span>
-            </span>
-          </label>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-ink-500 uppercase tracking-wide">Verification</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {MODES.map((m) => (
+                <button key={m.value} type="button" onClick={() => setMode(m.value)}
+                  className={cn("text-left rounded-xl px-3 py-2 ring-1 transition-all",
+                    mode === m.value ? "bg-brand-600 text-white ring-brand-700 shadow-glass" : "bg-white/60 ring-ink-200/60 hover:bg-white")}>
+                  <span className="flex items-center gap-1.5 text-sm font-medium">
+                    {modeNeedsQr(m.value) ? <QrCode className="size-3.5" /> : <KeyRound className="size-3.5" />}
+                    {m.label}
+                    {modeNeedsFace(m.value) ? <ScanFace className="size-3.5 ml-auto opacity-80" /> : null}
+                  </span>
+                  <span className={cn("block text-[0.7rem] mt-0.5", mode === m.value ? "text-white/75" : "text-ink-400")}>{m.hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <ClassroomPicker value={classroom} onChange={setClassroom} />
+          {!classroom.enabled ? (
+            <label className="flex items-start gap-3 p-3 rounded-xl bg-brand-50/50 ring-1 ring-brand-100 cursor-pointer">
+              <input type="checkbox" className="size-4 accent-brand-600 mt-0.5" checked={requireLocation} onChange={(e) => setRequireLocation(e.target.checked)} />
+              <span className="text-sm">
+                <span className="inline-flex items-center gap-1.5 font-medium text-ink-900"><MapPin className="size-3.5 text-brand-600" /> Require on-campus location</span>
+                <span className="block text-xs text-ink-500 mt-0.5">Weaker option: students only need to be somewhere on the University of Haripur campus.</span>
+              </span>
+            </label>
+          ) : null}
           {err ? <Badge tone="danger">{err}</Badge> : null}
         </div>
       </Modal>
@@ -265,7 +321,11 @@ function SessionCard({ session, code, busy, onStart, onNewCode, onClose, onDelet
           <div className="flex items-center gap-2">
             <Badge tone={isActive ? "live" : isScheduled ? "warning" : "neutral"} dot>{session.status}</Badge>
             <span className="text-[0.7rem] text-ink-400 numeral">{session.sessionCode}</span>
-            {session.requireLocation ? <span className="inline-flex items-center gap-0.5 text-[0.65rem] text-brand-700"><MapPin className="size-3" />on-campus</span> : null}
+            {session.classroomLatitude != null ? (
+              <span className="inline-flex items-center gap-0.5 text-[0.65rem] text-brand-700"><MapPin className="size-3" />{session.classroomName ?? "classroom"} · {session.classroomRadiusMeters ?? 15} m</span>
+            ) : session.requireLocation ? <span className="inline-flex items-center gap-0.5 text-[0.65rem] text-brand-700"><MapPin className="size-3" />on-campus</span> : null}
+            {modeNeedsQr(session.verificationMode) ? <span className="inline-flex items-center gap-0.5 text-[0.65rem] text-ink-500"><QrCode className="size-3" />QR</span> : null}
+            {session.verificationMode && !modeNeedsFace(session.verificationMode) ? <span className="text-[0.65rem] text-ink-400">no face</span> : null}
           </div>
           {session.sessionTitle ? <p className="text-[0.82rem] text-ink-700 mt-0.5">{session.sessionTitle}</p> : null}
         </div>
@@ -289,8 +349,17 @@ function SessionCard({ session, code, busy, onStart, onNewCode, onClose, onDelet
 
       {isActive && code ? (
         <div className="mt-3 rounded-xl bg-gradient-to-br from-brand-700 to-brand-900 text-white p-4 text-center">
-          <p className="text-[0.6rem] uppercase tracking-[0.2em] text-white/50">Live code — share with students</p>
-          <p className="font-display text-[2.2rem] tracking-[0.3em] leading-none mt-1.5 numeral">{code.challengeCode}</p>
+          {modeNeedsQr(session.verificationMode) && code.qrToken ? (
+            <>
+              <p className="text-[0.6rem] uppercase tracking-[0.2em] text-white/50 mb-2">Scan to mark attendance</p>
+              <ChallengeQr sessionId={session.id} challengeId={code.challengeId} token={code.qrToken} size={190} />
+            </>
+          ) : (
+            <>
+              <p className="text-[0.6rem] uppercase tracking-[0.2em] text-white/50">Live code — share with students</p>
+              <p className="font-display text-[2.2rem] tracking-[0.3em] leading-none mt-1.5 numeral">{code.challengeCode}</p>
+            </>
+          )}
           <div className="inline-flex items-center gap-1.5 mt-1.5 text-sm">
             <Clock className="size-3.5" />
             <span className={cn("numeral", secsLeft <= 10 ? "text-rose-200" : "text-white/80")}>

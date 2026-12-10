@@ -13,15 +13,17 @@ import {
   useAnnouncements, useActiveSessions, usePercentage, useMyCourses,
   useTeacherSessions, useTeacherAlerts, useTeacherAnalytics,
   useAdminDashboard, useProxyAlerts,
+  useNotifications, useMarkNotificationRead, useMarkAllNotificationsRead,
 } from "@/lib/hooks";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import type { PercentageResult } from "@/lib/api";
+import type { PercentageResult, AppNotification } from "@/lib/api";
 import type { Role } from "@/types/api";
 
 type Kind = "announcement" | "live" | "alert" | "warning" | "info";
 
 interface NotiItem {
+  /** Server notifications use "srv-<id>"; derived items use other prefixes. */
   id: string;
   kind: Kind;
   title: string;
@@ -37,6 +39,19 @@ const kindMeta: Record<Kind, { Icon: typeof Bell; wrap: string }> = {
   warning: { Icon: AlertTriangle, wrap: "bg-amber-50 text-amber-700" },
   info: { Icon: Info, wrap: "bg-ink-100 text-ink-600" },
 };
+
+/**
+ * Automatic notifications created by the backend (attendance marked, LATE,
+ * ABSENT on session close, low attendance, class is live) mapped to rows.
+ */
+function serverItem(n: AppNotification): NotiItem {
+  const kind: Kind =
+    n.type === "ABSENT" || n.type === "FLAGGED" ? "alert"
+    : n.type === "LATE" || n.type === "LOW_ATTENDANCE" ? "warning"
+    : n.type === "SESSION_LIVE" ? "live"
+    : "info";
+  return { id: `srv-${n.id}`, kind, title: n.title, desc: n.message, time: n.createdAt, href: n.link ?? undefined };
+}
 
 export function NotificationsView({ role }: { role: Role }) {
   if (role === "ADMIN") return <AdminNotifications />;
@@ -123,8 +138,14 @@ function AdminNotifications() {
 
 // ---- Shared shell with read-state + filtering ----
 
-function NotificationsShell({ role, items }: { role: Role; items: NotiItem[] }) {
+function NotificationsShell({ role, items: derived }: { role: Role; items: NotiItem[] }) {
   const base = `/${role.toLowerCase()}`;
+  // Merge persisted server notifications with the derived (computed) ones.
+  const { data: server = [] } = useNotifications();
+  const markServerRead = useMarkNotificationRead();
+  const markServerAll = useMarkAllNotificationsRead();
+  const serverRead = useMemo(() => new Set(server.filter((n) => n.read).map((n) => `srv-${n.id}`)), [server]);
+  const items = useMemo(() => [...server.map(serverItem), ...derived], [server, derived]);
   const storageKey = `attendai.noti.read.${role}`;
   const [readSet, setReadSet] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState("all");
@@ -141,11 +162,14 @@ function NotificationsShell({ role, items }: { role: Role; items: NotiItem[] }) 
     setReadSet(next);
     try { localStorage.setItem(storageKey, JSON.stringify([...next])); } catch { /* ignore */ }
   }
+  const isRead = (id: string) => readSet.has(id) || serverRead.has(id);
   function markRead(id: string) {
-    if (readSet.has(id)) return;
+    if (isRead(id)) return;
+    if (id.startsWith("srv-")) markServerRead.mutate(Number(id.slice(4)));
     persist(new Set(readSet).add(id));
   }
   function markAll() {
+    if (server.some((n) => !n.read)) markServerAll.mutate();
     persist(new Set(items.map((i) => i.id)));
   }
 
@@ -158,8 +182,8 @@ function NotificationsShell({ role, items }: { role: Role; items: NotiItem[] }) 
     });
   }, [items]);
 
-  const unreadCount = sorted.filter((i) => !readSet.has(i.id)).length;
-  const visible = tab === "unread" ? sorted.filter((i) => !readSet.has(i.id)) : sorted;
+  const unreadCount = sorted.filter((i) => !isRead(i.id)).length;
+  const visible = tab === "unread" ? sorted.filter((i) => !isRead(i.id)) : sorted;
 
   return (
     <>
@@ -196,7 +220,7 @@ function NotificationsShell({ role, items }: { role: Role; items: NotiItem[] }) 
             {visible.map((item) => {
               const meta = kindMeta[item.kind];
               const Icon = meta.Icon;
-              const unread = !readSet.has(item.id);
+              const unread = !isRead(item.id);
               const Row = (
                 <div className={cn("flex items-start gap-3 p-3 rounded-xl transition-colors", item.href && "hover:bg-white/60", unread && "bg-brand-50/40")}>
                   <div className={cn("size-10 rounded-xl grid place-items-center shrink-0", meta.wrap)}>

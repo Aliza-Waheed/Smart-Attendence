@@ -23,11 +23,17 @@ export function Sidebar({
   user,
   roleLabel,
   roleSubtitle,
+  variant = "desktop",
+  onNavigate,
 }: {
   navItems: NavItem[];
   user: { fullName: string; subtitle?: string; id?: string };
   roleLabel: string;
   roleSubtitle: string;
+  /** "drawer" = full-height panel used by the mobile slide-over menu. */
+  variant?: "desktop" | "drawer";
+  /** Called after a link is chosen (mobile: closes the drawer). */
+  onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -48,14 +54,16 @@ export function Sidebar({
   }
 
   return (
-    <aside className="hidden lg:flex w-[240px] shrink-0 flex-col glass-dark text-white/90 p-5 sticky top-4 self-start max-h-[calc(100vh-2rem)] rounded-3xl ml-4 mt-4 mb-4">
+    <aside className={variant === "desktop"
+      ? "hidden lg:flex w-[240px] shrink-0 flex-col glass-dark text-white/90 p-5 sticky top-4 self-start max-h-[calc(100vh-2rem)] rounded-3xl ml-4 mt-4 mb-4"
+      : "flex w-[270px] max-w-[85vw] h-full flex-col glass-dark text-white/90 p-5 rounded-r-3xl animate-slide-in"}>
       <div className="flex items-center gap-2.5 mb-6 px-1">
         <Logo variant="mark" className="h-9 w-9" />
         <div className="flex flex-col leading-tight">
           <span className="font-display text-[1.25rem] tracking-tight">
-            Attend<span className="italic text-brand-300">AI</span>
+            UoH <span className="italic text-brand-300">Attend</span>
           </span>
-          <span className="text-[0.6rem] uppercase tracking-[0.2em] text-white/40">Smart Attendance</span>
+          <span className="text-[0.6rem] uppercase tracking-[0.2em] text-white/40">University of Haripur</span>
         </div>
       </div>
 
@@ -73,6 +81,7 @@ export function Sidebar({
               ) : null}
               <Link
                 href={item.href}
+                onClick={onNavigate}
                 className={cn(
                   "group flex items-center gap-3 px-3 py-2.5 rounded-xl text-[0.875rem] transition-all relative",
                   active
@@ -101,6 +110,7 @@ export function Sidebar({
         <p className="text-[0.6rem] uppercase tracking-[0.18em] text-white/40 px-2 mb-2">{roleLabel} Profile</p>
         <Link
           href={settingsHref}
+          onClick={onNavigate}
           title="Edit your profile & settings"
           className={cn(
             "flex items-center gap-3 p-2 rounded-xl transition-colors",

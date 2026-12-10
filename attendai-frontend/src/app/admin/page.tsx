@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { DonutChart } from "@/components/charts/DonutChart";
 import { LatestAnnouncements } from "@/components/announcements/LatestAnnouncements";
+import { CampusMapCard } from "@/components/maps/CampusMapCard";
 import { useAdminDashboard, useProxyAlerts } from "@/lib/hooks";
 import { cn } from "@/lib/cn";
 
@@ -95,8 +96,8 @@ export default function AdminDashboardPage() {
           <div className="flex flex-col items-center gap-4 py-2">
             <DonutChart
               data={[
-                { name: "Present", value: Math.round(overall), color: "#0A84FF" },
-                { name: "Remaining", value: Math.max(0, 100 - Math.round(overall)), color: "#E3E9F2" },
+                { name: "Present", value: Math.round(overall), color: "#0F8A47" },
+                { name: "Remaining", value: Math.max(0, 100 - Math.round(overall)), color: "#E4EDE6" },
               ]}
               size={170}
               centerLabel="Average"
@@ -146,6 +147,8 @@ export default function AdminDashboardPage() {
 
         <LatestAnnouncements role="ADMIN" />
       </div>
+
+      <CampusMapCard className="mt-4" />
     </>
   );
 }

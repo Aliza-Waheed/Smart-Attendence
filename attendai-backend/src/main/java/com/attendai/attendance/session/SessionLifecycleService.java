@@ -9,8 +9,11 @@ import com.attendai.common.util.CodeGenerator;
 import com.attendai.config.AppProperties;
 import com.attendai.domain.attendance.*;
 import com.attendai.domain.course.*;
+import com.attendai.domain.notification.Notification;
+import com.attendai.domain.user.Student;
 import com.attendai.domain.user.Teacher;
 import com.attendai.domain.user.TeacherRepository;
+import com.attendai.modules.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -44,6 +47,8 @@ public class SessionLifecycleService {
     private final AttendanceRecordRepository recordRepository;
     private final AttendanceAttemptRepository attemptRepository;
     private final com.attendai.domain.security.ProxyAlertRepository proxyAlertRepository;
+    private final StudentCourseRepository studentCourseRepository;
+    private final NotificationService notificationService;
 
     /** Resolves the authenticated user's teacher record. */
     @Transactional(readOnly = true)
@@ -80,6 +85,18 @@ public class SessionLifecycleService {
         VerificationMode mode = req.verificationMode() != null
                 ? req.verificationMode() : VerificationMode.QR_FACE_DEVICE;
 
+        // Classroom geofence: latitude and longitude must come together.
+        boolean hasLat = req.classroomLatitude() != null, hasLng = req.classroomLongitude() != null;
+        if (hasLat != hasLng) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CLASSROOM_LOCATION_INCOMPLETE",
+                    "Provide both latitude and longitude for the classroom location");
+        }
+        boolean classroomFence = hasLat;
+        Integer radius = classroomFence
+                ? Optional.ofNullable(req.classroomRadiusMeters())
+                        .orElse(props.geofence().defaultClassroomRadiusMeters())
+                : null;
+
         AttendanceSession session = AttendanceSession.builder()
                 .sessionCode(CodeGenerator.sessionCode())
                 .teacher(teacher)
@@ -88,7 +105,12 @@ public class SessionLifecycleService {
                 .sessionTitle(req.sessionTitle())
                 .status(SessionStatus.SCHEDULED)
                 .verificationMode(mode)
-                .requireLocation(Boolean.TRUE.equals(req.requireLocation()))
+                // A pinned classroom always implies a location check.
+                .requireLocation(classroomFence || Boolean.TRUE.equals(req.requireLocation()))
+                .classroomName(classroomFence ? req.classroomName() : null)
+                .classroomLatitude(req.classroomLatitude())
+                .classroomLongitude(req.classroomLongitude())
+                .classroomRadiusMeters(radius)
                 .build();
         AttendanceSession saved = sessionRepository.save(session);
         log.info("Created session {} ({}) for course {} / section {}",
@@ -120,6 +142,7 @@ public class SessionLifecycleService {
 
         AttendanceChallenge challenge = challengeService.createChallenge(session, duration, type);
         eventPublisher.publishEvent(new SessionEventPublisher.SessionStartedEvent(session.getId()));
+        notifyClassIsLive(session);
 
         return new StartResult(SessionDto.from(session), toChallengeDto(challenge));
     }
@@ -161,9 +184,89 @@ public class SessionLifecycleService {
         session.setEndTime(Instant.now());
         sessionRepository.save(session);
 
+        // Everyone enrolled who never marked gets an ABSENT record + notification.
+        int absent = recordAbsentees(session);
+        if (absent > 0) log.info("Session {}: recorded {} absent student(s)", sessionId, absent);
+
         eventPublisher.publishEvent(new SessionEventPublisher.SessionClosedEvent(sessionId, SessionStatus.CLOSED));
         log.info("Closed session {}", sessionId);
         return SessionDto.from(session);
+    }
+
+    // ------------------------------------------------------------ absentees
+
+    /**
+     * Creates an ABSENT {@link AttendanceRecord} for every student enrolled in the
+     * session's (course, section) who has no record in it, then notifies them
+     * (in-app + email) and warns anyone whose attendance fell below the minimum.
+     * Returns the number of students marked absent.
+     */
+    private int recordAbsentees(AttendanceSession session) {
+        List<AttendanceChallenge> challenges = challengeRepository.findBySessionIdOrderByStartTimeDesc(session.getId());
+        if (challenges.isEmpty()) return 0; // records need a challenge; nothing was ever opened
+        AttendanceChallenge lastChallenge = challenges.get(0);
+        Instant now = Instant.now();
+        String code = session.getCourse().getCourseCode();
+        String course = code + " \u2014 " + session.getCourse().getCourseName();
+
+        int count = 0;
+        for (StudentCourse sc : studentCourseRepository.findByCourseIdAndSectionId(
+                session.getCourse().getId(), session.getSection().getId())) {
+            Student student = sc.getStudent();
+            if (recordRepository.existsBySessionIdAndStudentId(session.getId(), student.getId())) continue;
+
+            recordRepository.save(AttendanceRecord.builder()
+                    .session(session)
+                    .challenge(lastChallenge)
+                    .student(student)
+                    .status(AttendanceStatus.ABSENT)
+                    .markedAt(now)
+                    .riskScore(0)
+                    .remarks("auto_absent_on_close")
+                    .build());
+            count++;
+
+            notificationService.notify(student.getUser(), Notification.Type.ABSENT,
+                    "Marked ABSENT: " + code,
+                    "You did not mark attendance for " + course
+                            + (session.getSessionTitle() != null ? " (" + session.getSessionTitle() + ")" : "")
+                            + ", so you have been marked ABSENT.",
+                    "/student/history", true);
+            warnIfBelowMinimum(student);
+        }
+        return count;
+    }
+
+    /** Sends a low-attendance warning when a student's overall % drops below the minimum. */
+    private void warnIfBelowMinimum(Student student) {
+        List<AttendanceRecord> all = recordRepository.findByStudentId(student.getId());
+        if (all.size() < 3) return; // too early to judge
+        long attended = all.stream().filter(r -> r.getStatus() == AttendanceStatus.PRESENT
+                || r.getStatus() == AttendanceStatus.LATE
+                || r.getStatus() == AttendanceStatus.MANUAL_PRESENT
+                || r.getStatus() == AttendanceStatus.EXCUSED).count();
+        double pct = 100.0 * attended / all.size();
+        int min = props.attendance().minimumPercentage();
+        if (pct < min) {
+            notificationService.notify(student.getUser(), Notification.Type.LOW_ATTENDANCE,
+                    "Low attendance warning",
+                    "Your overall attendance is " + Math.round(pct) + "%, below the required " + min
+                            + "%. Please attend classes regularly to stay eligible for exams.",
+                    "/student/history", true);
+        }
+    }
+
+    /** Pings every enrolled student that the class is live and attendance is open. */
+    private void notifyClassIsLive(AttendanceSession session) {
+        String where = session.getClassroomName() != null ? " in " + session.getClassroomName() : "";
+        for (StudentCourse sc : studentCourseRepository.findByCourseIdAndSectionId(
+                session.getCourse().getId(), session.getSection().getId())) {
+            notificationService.notify(sc.getStudent().getUser(), Notification.Type.SESSION_LIVE,
+                    session.getCourse().getCourseCode() + " is live \u2014 mark your attendance",
+                    session.getCourse().getCourseName() + where
+                            + ": attendance is open now. You must be inside the classroom to mark it.",
+                    "/student/attendance", false);
+        }
     }
 
     /**

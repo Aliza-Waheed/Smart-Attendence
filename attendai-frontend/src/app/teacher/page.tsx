@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { DonutChart } from "@/components/charts/DonutChart";
 import { LatestAnnouncements } from "@/components/announcements/LatestAnnouncements";
+import { CampusMapCard } from "@/components/maps/CampusMapCard";
 import { useAuthStore } from "@/store/authStore";
 import { useTeacherSessions, useSessionLive, useTeacherAnalytics, useTeacherAlerts } from "@/lib/hooks";
 import { useSessionLiveStream } from "@/lib/stomp";
@@ -80,7 +81,7 @@ export default function TeacherDashboardPage() {
             <div className="flex items-center gap-5">
               <DonutChart
                 data={[
-                  { name: "Present", value: livePresent, color: "#0A84FF" },
+                  { name: "Present", value: livePresent, color: "#0F8A47" },
                   { name: "Absent", value: liveAbsent, color: "#FF3B57" },
                   { name: "Late", value: liveLate, color: "#E0922A" },
                 ]}
@@ -90,7 +91,7 @@ export default function TeacherDashboardPage() {
               />
               <ul className="flex-1 space-y-2.5 text-sm">
                 {[
-                  { label: "Present", color: "#0A84FF", value: livePresent },
+                  { label: "Present", color: "#0F8A47", value: livePresent },
                   { label: "Late", color: "#E0922A", value: liveLate },
                   { label: "Absent", color: "#FF3B57", value: liveAbsent },
                 ].map((row) => (
@@ -198,6 +199,14 @@ export default function TeacherDashboardPage() {
           <LatestAnnouncements role="TEACHER" />
         </div>
       </div>
+
+      <CampusMapCard
+        className="mt-4"
+        subtitle={activeSession?.classroomName ? `Live now: ${activeSession.courseCode} in ${activeSession.classroomName}` : "Your live classroom geo-fences appear here."}
+        fences={sessions
+          .filter((s) => s.status === "ACTIVE" && s.classroomLatitude != null && s.classroomLongitude != null)
+          .map((s) => ({ latitude: s.classroomLatitude!, longitude: s.classroomLongitude!, radiusMeters: s.classroomRadiusMeters ?? 15, label: `${s.courseCode} · ${s.classroomName ?? "Classroom"}` }))}
+      />
     </>
   );
 }

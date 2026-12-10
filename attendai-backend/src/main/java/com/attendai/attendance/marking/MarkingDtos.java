@@ -19,7 +19,10 @@ public final class MarkingDtos {
             String deviceToken,
             Double latitude,
             Double longitude,
-            Double locationAccuracy
+            /** GPS accuracy radius in metres (navigator.geolocation coords.accuracy). */
+            Double locationAccuracy,
+            /** Native apps (Flutter/Android) report Position.isMocked; browsers send null. */
+            Boolean mockedLocation
     ) {}
 
     public record MarkAttendanceResponse(
@@ -30,6 +33,8 @@ public final class MarkingDtos {
             Double faceConfidence,
             List<String> factors,
             Instant markedAt,
-            String message
+            String message,
+            /** Distance from the classroom/campus centre, metres (null if not checked). */
+            Double distanceMeters
     ) {}
 }

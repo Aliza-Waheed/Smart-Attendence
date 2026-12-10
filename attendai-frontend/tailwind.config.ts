@@ -5,18 +5,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Brand palette - iOS system blue, deepening to navy for dark surfaces
+        // Brand palette - University of Haripur green, deepening to forest for dark surfaces
         brand: {
-          50: "#EAF4FF",
-          100: "#D2E7FF",
-          200: "#A9D0FF",
-          300: "#74B0FF",
-          400: "#3D90FF",
-          500: "#0A84FF",
-          600: "#0066E6",
-          700: "#0050B5",
-          800: "#003A85",
-          900: "#00214D",
+          50: "#E9F6EE",
+          100: "#CDEBD8",
+          200: "#9DD6B2",
+          300: "#66BE88",
+          400: "#2FA463",
+          500: "#0F8A47",
+          600: "#0B703A",
+          700: "#08592F",
+          800: "#064424",
+          900: "#032B17",
         },
         ink: {
           50: "#F5F7FA",
@@ -31,18 +31,18 @@ const config: Config = {
           900: "#0B0E13",
         },
         canvas: {
-          DEFAULT: "#EEF2F8", // cool off-white background
-          alt: "#E3E9F2",
+          DEFAULT: "#F1F6F2", // cool off-white background
+          alt: "#E4EDE6",
         },
         glass: {
           DEFAULT: "rgba(255, 255, 255, 0.66)",
           strong: "rgba(255, 255, 255, 0.86)",
-          dark: "rgba(0, 33, 77, 0.55)",
+          dark: "rgba(3, 43, 23, 0.55)",
         },
         accent: {
           amber: "#E0922A",
           rose: "#FF3B57",
-          ocean: "#0A84FF",
+          ocean: "#0F8A47",
           violet: "#5E5CE6",
           teal: "#30C8C9",
         },
@@ -59,16 +59,26 @@ const config: Config = {
         "3xl": "28px",
       },
       boxShadow: {
-        glass: "0 1px 2px rgba(10, 60, 120, 0.05), 0 8px 24px rgba(10, 60, 120, 0.08)",
-        "glass-lg": "0 2px 4px rgba(10, 60, 120, 0.07), 0 18px 44px rgba(10, 60, 120, 0.14)",
+        glass: "0 1px 2px rgba(6, 68, 36, 0.05), 0 8px 24px rgba(6, 68, 36, 0.08)",
+        "glass-lg": "0 2px 4px rgba(6, 68, 36, 0.07), 0 18px 44px rgba(6, 68, 36, 0.14)",
         inset: "inset 0 1px 0 rgba(255, 255, 255, 0.7)",
-        glow: "0 0 0 1px rgba(10, 132, 255, 0.18), 0 8px 30px rgba(10, 132, 255, 0.22)",
+        glow: "0 0 0 1px rgba(15, 138, 71, 0.18), 0 8px 30px rgba(15, 138, 71, 0.22)",
       },
       backgroundImage: {
         "grain":
           "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
       },
       keyframes: {
+        // QR scanner laser line
+        scan: {
+          "0%, 100%": { top: "0%" },
+          "50%": { top: "calc(100% - 2px)" },
+        },
+        // Geofence "you are here" pulse
+        "ping-soft": {
+          "0%": { transform: "scale(1)", opacity: "0.6" },
+          "100%": { transform: "scale(2.2)", opacity: "0" },
+        },
         "fade-up": {
           "0%": { opacity: "0", transform: "translateY(8px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
@@ -95,6 +105,7 @@ const config: Config = {
         },
       },
       animation: {
+        "ping-soft": "ping-soft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite",
         "fade-up": "fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both",
         "scale-in": "scale-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both",
         "slide-in": "slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both",

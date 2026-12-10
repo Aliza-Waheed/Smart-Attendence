@@ -17,15 +17,32 @@ public record AppProperties(
         Mail mail
 ) {
     /**
-     * Campus geofence used for location-verified sessions. A mark is allowed
-     * when the student's reported point is within {@code radiusMeters} of the
-     * centre, plus {@code accuracyBufferMeters} to absorb GPS jitter.
+     * Geofencing for location-verified sessions.
+     *
+     * Campus fence (fallback): used when a session requires location but the
+     * teacher did not pin a classroom. A mark is allowed when the student's
+     * point is within {@code radiusMeters} of the campus centre (University of
+     * Haripur main campus by default) plus {@code accuracyBufferMeters}.
+     *
+     * Classroom fence: when a session has a classroom location, the student
+     * must be within that classroom's radius (typically 10-20 m) plus at most
+     * {@code classroomAccuracyBufferMeters} of GPS slack.
+     *
+     * Anti-spoofing: fixes less precise than {@code maxAccuracyMeters} are
+     * refused, and moving faster than {@code maxTravelSpeedMps} between two
+     * fixes (within {@code travelWindowSeconds}) is treated as fake GPS.
      */
     public record Geofence(
+            String campusName,
             double latitude,
             double longitude,
             int radiusMeters,
-            int accuracyBufferMeters
+            int accuracyBufferMeters,
+            int defaultClassroomRadiusMeters,
+            int classroomAccuracyBufferMeters,
+            int maxAccuracyMeters,
+            double maxTravelSpeedMps,
+            long travelWindowSeconds
     ) {}
 
     public record Jwt(
@@ -44,10 +61,16 @@ public record AppProperties(
             boolean useStub
     ) {}
 
+    /**
+     * @param lateAfterMinutes  marks after (session start + this) are recorded as LATE
+     * @param notifyByEmail     also email students their attendance notifications
+     */
     public record Attendance(
             int defaultChallengeDurationSeconds,
             int minimumPercentage,
-            RiskThresholds riskThresholds
+            RiskThresholds riskThresholds,
+            int lateAfterMinutes,
+            boolean notifyByEmail
     ) {}
 
     public record RiskThresholds(int low, int medium, int high) {}

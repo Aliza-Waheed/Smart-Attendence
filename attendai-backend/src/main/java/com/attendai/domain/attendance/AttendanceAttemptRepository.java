@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Optional;
 
 public interface AttendanceAttemptRepository extends JpaRepository<AttendanceAttempt, Long> {
 
@@ -20,4 +21,19 @@ public interface AttendanceAttemptRepository extends JpaRepository<AttendanceAtt
     long countByStudentIdAndAttemptedAtAfter(Long studentId, Instant since);
 
     long countByStudentIdAndResultAndAttemptedAtAfter(Long studentId, AttemptResult result, Instant since);
+
+    /** Student's most recent attempt that carried a location (for impossible-travel checks). */
+    Optional<AttendanceAttempt> findFirstByStudentIdAndLatitudeIsNotNullOrderByAttemptedAtDesc(Long studentId);
+
+    /**
+     * How many OTHER students already submitted the exact same (rounded) point
+     * for this challenge - a typical sign of one spoofed location being shared.
+     */
+    @Query("select count(distinct a.student.id) from AttendanceAttempt a "
+            + "where a.challenge.id = :challengeId and a.student.id <> :studentId "
+            + "and a.latitude = :lat and a.longitude = :lng")
+    long countOtherStudentsAtSamePoint(@Param("challengeId") Long challengeId,
+                                       @Param("studentId") Long studentId,
+                                       @Param("lat") Double lat,
+                                       @Param("lng") Double lng);
 }

@@ -64,20 +64,20 @@ export default function LoginPage() {
 
         <div className="max-w-md text-white">
           <p className="text-[0.7rem] uppercase tracking-[0.22em] text-white/50 mb-3">
-            Anti-proxy · Face verified · Device trusted
+            University of Haripur · Smart Attendance
           </p>
           <h2 className="font-display text-[2.5rem] leading-[1.1] tracking-tight">
-            Attendance, <em className="text-brand-200">verified</em> the moment it happens.
+            Attendance, <em className="text-brand-200">verified</em> inside the classroom.
           </h2>
           <p className="mt-4 text-white/70 text-sm leading-relaxed balance">
-            Live challenge codes that expire in seconds, on-the-fly face verification, and a risk model that catches proxy patterns
-            before they become a habit.
+            Classroom geo-fencing (10–20 m), fake-GPS protection, live QR / code challenges and face verification —
+            proxy attendance stops at the classroom door.
           </p>
           <div className="mt-8 grid grid-cols-3 gap-4">
             {[
-              { value: "92.6%", label: "Avg attendance" },
+              { value: "10–20m", label: "Classroom fence" },
               { value: "<3s", label: "Mark + verify" },
-              { value: "0", label: "Manual rolls" },
+              { value: "0", label: "Proxy marks" },
             ].map((s) => (
               <div key={s.label} className="border-l border-white/10 pl-3">
                 <p className="font-display text-[1.6rem] text-white numeral">{s.value}</p>
@@ -88,7 +88,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-[0.7rem] text-white/40 tracking-wide">
-          © {new Date().getFullYear()} AttendAI · Built for institutions that care about integrity
+          © {new Date().getFullYear()} University of Haripur · Hattar Road, Haripur, Khyber Pakhtunkhwa
         </p>
       </section>
 

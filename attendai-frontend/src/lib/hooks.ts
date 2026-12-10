@@ -34,7 +34,13 @@ export const qk = {
     alerts:   ["teacher", "alerts"]   as const,
     analytics:["teacher", "analytics"] as const,
     sessionLive: (id: number) => ["teacher", "sessions", id, "live"] as const,
+    lateAbsent: ["teacher", "reports", "late-absent"] as const,
   },
+  notifications: {
+    list: ["notifications"] as const,
+    unread: ["notifications", "unread"] as const,
+  },
+  campus: ["campus"] as const,
   student: {
     courses: ["student", "courses"] as const,
     available: ["student", "available-classes"] as const,
@@ -392,8 +398,53 @@ export const useMarkAttendance = (opts?: UseMutationOptions<unknown, ApiError, P
       qc.invalidateQueries({ queryKey: qk.student.history });
       qc.invalidateQueries({ queryKey: qk.student.percentage });
       qc.invalidateQueries({ queryKey: qk.student.active });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       opts?.onSuccess?.(...args);
     },
     ...opts,
   });
 };
+
+// ============================================================
+// Notifications / campus / late-absent report
+// ============================================================
+
+/** The signed-in user's notifications; refreshed every 30 s (automatic alerts). */
+export function useNotifications() {
+  return useQuery({ queryKey: qk.notifications.list, queryFn: api.notifications.list, refetchInterval: 30_000 });
+}
+
+/** Unread count for the bell / sidebar badge. */
+export function useUnreadNotifications() {
+  return useQuery({
+    queryKey: qk.notifications.unread,
+    queryFn: api.notifications.unreadCount,
+    refetchInterval: 30_000,
+    select: (d) => d.count,
+  });
+}
+
+export function useMarkNotificationRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.notifications.markRead(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.notifications.list }),
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.notifications.markAllRead(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.notifications.list }),
+  });
+}
+
+/** Campus centre + geofence defaults (University of Haripur). */
+export function useCampus() {
+  return useQuery({ queryKey: qk.campus, queryFn: api.campus.info, staleTime: 60 * 60_000 });
+}
+
+export function useLateAbsentReport() {
+  return useQuery({ queryKey: qk.teacher.lateAbsent, queryFn: api.teacher.lateAbsentReport });
+}

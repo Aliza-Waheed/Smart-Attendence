@@ -70,6 +70,28 @@ public class AttendanceSession extends Auditable {
     @Builder.Default
     private Boolean requireLocation = false;
 
+    // ---- Classroom geofence (set by the teacher when creating the session) ----
+    // When latitude/longitude are present the student must be inside this
+    // circle - not merely on campus - to mark attendance.
+
+    @Column(name = "classroom_name", length = 120)
+    private String classroomName;
+
+    @Column(name = "classroom_latitude")
+    private Double classroomLatitude;
+
+    @Column(name = "classroom_longitude")
+    private Double classroomLongitude;
+
+    /** Allowed radius around the classroom centre, in metres (typically 10-20). */
+    @Column(name = "classroom_radius_meters")
+    private Integer classroomRadiusMeters;
+
+    /** True when the teacher pinned a classroom location for this session. */
+    public boolean hasClassroomFence() {
+        return classroomLatitude != null && classroomLongitude != null;
+    }
+
     public boolean isActive() {
         return status == SessionStatus.ACTIVE;
     }

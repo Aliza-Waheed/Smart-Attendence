@@ -27,5 +27,11 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     long countBySessionIdAndStatus(Long sessionId, AttendanceStatus status);
 
+    /** True if the student has any record (present/late/absent/...) in the session. */
+    boolean existsBySessionIdAndStudentId(Long sessionId, Long studentId);
+
+    /** All records of a student (used for the low-attendance warning). */
+    List<AttendanceRecord> findByStudentId(Long studentId);
+
     List<AttendanceRecord> findByStudentIdAndMarkedAtBetween(Long studentId, Instant from, Instant to);
 }

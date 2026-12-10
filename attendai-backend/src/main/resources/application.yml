@@ -58,6 +58,11 @@ app:
       low: 30
       medium: 60
       high: 80
+    # Marks submitted this many minutes after the session started are LATE.
+    late-after-minutes: ${APP_LATE_AFTER_MINUTES:10}
+    # Also email attendance notifications (absent / late / low attendance).
+    # Delivery uses the same transport as password-reset mail (app.mail).
+    notify-by-email: ${APP_NOTIFY_BY_EMAIL:true}
   password-reset:
     # Where the email's "reset link" points. Frontend reads ?token=... from URL.
     # Defaults to the deployed frontend; set APP_RESET_URL_BASE locally for dev.
@@ -73,12 +78,24 @@ app:
     brevo-api-key: ${BREVO_API_KEY:}
     from-name: ${APP_MAIL_FROM_NAME:AttendAI}
   geofence:
-    # Campus centre for location-verified attendance (Computer Science block).
-    latitude: ${APP_GEOFENCE_LAT:34.06816}
-    longitude: ${APP_GEOFENCE_LNG:73.14945}
-    radius-meters: ${APP_GEOFENCE_RADIUS_METERS:50}
-    # Extra slack added to the radius to absorb GPS inaccuracy (esp. indoors).
+    # University of Haripur - main campus (Hattar Road, near Swat Chowk, Haripur).
+    # Used as the map centre and as the campus-wide fallback fence.
+    campus-name: ${APP_CAMPUS_NAME:University of Haripur}
+    latitude: ${APP_GEOFENCE_LAT:33.978167}
+    longitude: ${APP_GEOFENCE_LNG:72.912694}
+    radius-meters: ${APP_GEOFENCE_RADIUS_METERS:600}
+    # Extra slack added to the campus radius to absorb GPS inaccuracy.
     accuracy-buffer-meters: ${APP_GEOFENCE_BUFFER_METERS:80}
+    # ---- Classroom geofence (per session, set by the teacher) ----
+    default-classroom-radius-meters: ${APP_CLASSROOM_RADIUS_METERS:15}
+    # Max GPS slack added to a classroom radius (keep small: rooms are 10-20 m).
+    classroom-accuracy-buffer-meters: ${APP_CLASSROOM_BUFFER_METERS:10}
+    # ---- Anti fake-GPS ----
+    # Fixes less precise than this cannot prove classroom presence -> refused.
+    max-accuracy-meters: ${APP_GEOFENCE_MAX_ACCURACY_METERS:50}
+    # Faster than this between two fixes = teleport (fake GPS). 50 m/s = 180 km/h.
+    max-travel-speed-mps: ${APP_GEOFENCE_MAX_SPEED_MPS:50}
+    travel-window-seconds: ${APP_GEOFENCE_TRAVEL_WINDOW_SECONDS:1800}
 
 springdoc:
   swagger-ui:

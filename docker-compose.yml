@@ -110,6 +110,13 @@ services:
       # or 'true' to keep the deterministic StubFaceVerifier.
       AI_USE_STUB: ${AI_USE_STUB:-false}
 
+      # University of Haripur geofencing (see attendai-backend application.yml).
+      APP_GEOFENCE_LAT: ${APP_GEOFENCE_LAT:-33.978167}
+      APP_GEOFENCE_LNG: ${APP_GEOFENCE_LNG:-72.912694}
+      APP_CLASSROOM_RADIUS_METERS: ${APP_CLASSROOM_RADIUS_METERS:-15}
+      APP_LATE_AFTER_MINUTES: ${APP_LATE_AFTER_MINUTES:-10}
+      APP_NOTIFY_BY_EMAIL: ${APP_NOTIFY_BY_EMAIL:-true}
+
     ports:
       - "${BACKEND_HOST_PORT:-8080}:8080"
     depends_on:
@@ -140,6 +147,8 @@ services:
       args:
         NEXT_PUBLIC_API_BASE: ${BACKEND_PUBLIC_URL:-http://localhost:8080}
         NEXT_PUBLIC_MOCK: "false"
+        # Optional: enables the interactive map (circles, live dot, click-to-pick).
+        NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
     image: attendai-frontend:latest
     container_name: attendai-frontend
     restart: unless-stopped

@@ -60,6 +60,34 @@ public class EmailService {
         }
     }
 
+    /**
+     * Best-effort attendance notification email (absent / late / low attendance).
+     * Uses the same transport as password-reset mail; in "log" mode it is only
+     * logged. Never throws - notification mail must not break the caller.
+     */
+    @org.springframework.scheduling.annotation.Async
+    public void sendNotificationEmail(String toEmail, String name, String subject, String message) {
+        String provider = resolveProvider();
+        String fullSubject = "University of Haripur Attendance \u2014 " + subject;
+        String text = "Dear " + (name != null ? name : "Student") + ",\n\n" + message
+                + "\n\n\u2014 Smart Attendance System, University of Haripur";
+        String html = "<p>Dear " + escape(name != null ? name : "Student") + ",</p><p>" + escape(message)
+                + "</p><p style=\"color:#0B703A\">\u2014 Smart Attendance System, University of Haripur</p>";
+        try {
+            switch (provider) {
+                case "brevo" -> brevoMailClient.send(toEmail, fullSubject, text, html);
+                case "smtp" -> sendViaSmtp(toEmail, fullSubject, text);
+                default -> log.info("Notification email (not sent, provider=log) to {}: {}", toEmail, subject);
+            }
+        } catch (Exception e) {
+            log.warn("Notification email via '{}' failed for {}: {}", provider, toEmail, e.getMessage());
+        }
+    }
+
+    private static String escape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     // ---- Diagnostics (temporary; used by /api/auth/mail-status and /mail-test) ----
 
     /** Non-secret view of the effective mail config — never exposes the key itself. */

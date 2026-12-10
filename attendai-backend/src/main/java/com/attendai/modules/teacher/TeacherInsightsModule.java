@@ -61,6 +61,23 @@ public class TeacherInsightsModule {
             double overallAttendancePct, List<CourseStat> perClass
     ) {}
 
+    /** One student's late/absent tally in one class. */
+    public record LateAbsentRow(
+            Long studentId, String fullName, String registrationNumber,
+            String courseCode, String courseName, String sectionName,
+            int sessions, int present, int late, int absent, int flagged, double attendancePct
+    ) {}
+
+    /** A single LATE / ABSENT occurrence (for the "recent" list). */
+    public record LateAbsentEvent(
+            Long studentId, String fullName, String courseCode, String sectionName,
+            String sessionTitle, String status, Instant markedAt
+    ) {}
+
+    public record LateAbsentReport(
+            int totalLate, int totalAbsent, List<LateAbsentRow> rows, List<LateAbsentEvent> recent
+    ) {}
+
     @Service
     @RequiredArgsConstructor
     public static class TeacherInsightsService {
@@ -159,6 +176,70 @@ public class TeacherInsightsModule {
                     activeSessions, overall, perClass);
         }
 
+        /**
+         * Late / absent report across the teacher's classes. Absent counts come
+         * from the ABSENT records written when a session is closed.
+         */
+        @Transactional(readOnly = true)
+        public LateAbsentReport lateAbsent() {
+            Map<String, List<AttendanceSession>> sessionsByClass = new LinkedHashMap<>();
+            for (AttendanceSession s : mySessions()) {
+                sessionsByClass.computeIfAbsent(s.getCourse().getId() + ":" + s.getSection().getId(),
+                        k -> new ArrayList<>()).add(s);
+            }
+
+            List<LateAbsentRow> rows = new ArrayList<>();
+            List<LateAbsentEvent> events = new ArrayList<>();
+            int totalLate = 0, totalAbsent = 0;
+
+            for (TeacherCourse tc : teacherCourseRepository.findByTeacherId(teacherId())) {
+                var classSessions = sessionsByClass.getOrDefault(
+                        tc.getCourse().getId() + ":" + tc.getSection().getId(), List.of());
+
+                // studentId -> [present, late, absent, flagged]
+                Map<Long, int[]> tally = new LinkedHashMap<>();
+                for (AttendanceSession s : classSessions) {
+                    for (AttendanceRecord r : attendanceRecordRepository.findBySessionIdOrderByMarkedAtDesc(s.getId())) {
+                        int[] t = tally.computeIfAbsent(r.getStudent().getId(), k -> new int[4]);
+                        switch (r.getStatus()) {
+                            case PRESENT, MANUAL_PRESENT, EXCUSED -> t[0]++;
+                            case LATE -> t[1]++;
+                            case ABSENT -> t[2]++;
+                            case SUSPICIOUS, PENDING_REVIEW, REJECTED -> t[3]++;
+                        }
+                        if (r.getStatus() == AttendanceStatus.LATE || r.getStatus() == AttendanceStatus.ABSENT) {
+                            events.add(new LateAbsentEvent(r.getStudent().getId(),
+                                    r.getStudent().getUser().getFullName(), tc.getCourse().getCourseCode(),
+                                    tc.getSection().getSectionName(), s.getSessionTitle(),
+                                    r.getStatus().name(), r.getMarkedAt()));
+                        }
+                    }
+                }
+
+                int closedSessions = (int) classSessions.stream()
+                        .filter(s -> s.getStatus() == SessionStatus.CLOSED).count();
+                for (StudentCourse sc : studentCourseRepository.findByCourseIdAndSectionId(
+                        tc.getCourse().getId(), tc.getSection().getId())) {
+                    int[] t = tally.getOrDefault(sc.getStudent().getId(), new int[4]);
+                    int marked = t[0] + t[1] + t[2] + t[3];
+                    double pct = marked == 0 ? 0.0 : Math.round(1000.0 * (t[0] + t[1]) / marked) / 10.0;
+                    totalLate += t[1];
+                    totalAbsent += t[2];
+                    rows.add(new LateAbsentRow(sc.getStudent().getId(),
+                            sc.getStudent().getUser().getFullName(), sc.getStudent().getRegistrationNumber(),
+                            tc.getCourse().getCourseCode(), tc.getCourse().getCourseName(),
+                            tc.getSection().getSectionName(), Math.max(closedSessions, marked),
+                            t[0], t[1], t[2], t[3], pct));
+                }
+            }
+
+            // Worst offenders first, newest events first.
+            rows.sort((a, b) -> Integer.compare(b.absent() * 2 + b.late(), a.absent() * 2 + a.late()));
+            events.sort((a, b) -> b.markedAt().compareTo(a.markedAt()));
+            return new LateAbsentReport(totalLate, totalAbsent, rows,
+                    events.size() > 50 ? events.subList(0, 50) : events);
+        }
+
         private List<AttendanceSession> mySessions() {
             return sessionRepository.findByTeacherIdOrderByStartTimeDesc(teacherId(), Pageable.unpaged()).getContent();
         }
@@ -194,6 +275,12 @@ public class TeacherInsightsModule {
         @Operation(summary = "Attendance analytics summary for the teacher")
         public ApiResponse<Analytics> analytics() {
             return ApiResponse.ok(service.analytics());
+        }
+
+        @GetMapping("/reports/late-absent")
+        @Operation(summary = "Late / absent report per student across the teacher's classes")
+        public ApiResponse<LateAbsentReport> lateAbsent() {
+            return ApiResponse.ok(service.lateAbsent());
         }
     }
 }

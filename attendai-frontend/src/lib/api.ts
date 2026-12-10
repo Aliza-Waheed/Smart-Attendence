@@ -14,6 +14,9 @@ import type {
   ApiResponse, LoginResponse, User, Announcement, NewAnnouncement,
 } from "@/types/api";
 import * as mock from "@/lib/mockData";
+import {
+  UOH_CAMPUS, type CampusInfo, haversineMeters, allowedDistance, OUTSIDE_CLASSROOM_MESSAGE,
+} from "@/lib/campus";
 import { useAuthStore } from "@/store/authStore";
 
 const MOCK = process.env.NEXT_PUBLIC_MOCK === "true";
@@ -85,6 +88,33 @@ export interface TeacherSession {
   startTime?: string | null;
   endTime?: string | null;
   requireLocation?: boolean;
+  verificationMode?: VerificationMode;
+  classroomName?: string | null;
+  classroomLatitude?: number | null;
+  classroomLongitude?: number | null;
+  classroomRadiusMeters?: number | null;
+}
+
+/**
+ * Which checks a session requires (backend VerificationMode). Face recognition
+ * and QR are optional per session — the teacher picks when creating it.
+ */
+export type VerificationMode = "CODE_ONLY" | "QR_ONLY" | "CODE_FACE" | "QR_FACE" | "QR_FACE_DEVICE";
+export const modeNeedsCode = (m?: VerificationMode) => m === "CODE_ONLY" || m === "CODE_FACE" || m === undefined;
+export const modeNeedsQr = (m?: VerificationMode) => m === "QR_ONLY" || m === "QR_FACE" || m === "QR_FACE_DEVICE";
+export const modeNeedsFace = (m?: VerificationMode) => m === "CODE_FACE" || m === "QR_FACE" || m === "QR_FACE_DEVICE" || m === undefined;
+
+/** Fields a teacher sends to create a session (backend CreateSessionRequest). */
+export interface CreateSessionBody {
+  courseId: number;
+  sectionId: number;
+  sessionTitle?: string;
+  requireLocation?: boolean;
+  verificationMode?: VerificationMode;
+  classroomName?: string;
+  classroomLatitude?: number;
+  classroomLongitude?: number;
+  classroomRadiusMeters?: number;
 }
 
 /** A challenge as the teacher sees it — includes the visible code to display. */
@@ -185,6 +215,53 @@ export interface StudentSession {
   status: string;
   startTime?: string | null;
   requireLocation?: boolean;
+  verificationMode?: VerificationMode;
+  classroomName?: string | null;
+  classroomLatitude?: number | null;
+  classroomLongitude?: number | null;
+  classroomRadiusMeters?: number | null;
+}
+
+/** An in-app notification (backend NotificationDto). */
+export interface AppNotification {
+  id: number;
+  type: "ATTENDANCE_MARKED" | "LATE" | "ABSENT" | "LOW_ATTENDANCE" | "SESSION_LIVE" | "FLAGGED" | "INFO" | string;
+  title: string;
+  message: string;
+  link?: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+/** Late / absent report (backend TeacherInsightsModule.LateAbsentReport). */
+export interface LateAbsentRow {
+  studentId: number;
+  fullName: string;
+  registrationNumber?: string | null;
+  courseCode: string;
+  courseName: string;
+  sectionName: string;
+  sessions: number;
+  present: number;
+  late: number;
+  absent: number;
+  flagged: number;
+  attendancePct: number;
+}
+export interface LateAbsentEvent {
+  studentId: number;
+  fullName: string;
+  courseCode: string;
+  sectionName: string;
+  sessionTitle?: string | null;
+  status: "LATE" | "ABSENT" | string;
+  markedAt: string;
+}
+export interface LateAbsentReport {
+  totalLate: number;
+  totalAbsent: number;
+  rows: LateAbsentRow[];
+  recent: LateAbsentEvent[];
 }
 
 /** The currently-open challenge for a session (code intentionally omitted). */
@@ -206,6 +283,8 @@ export interface MarkResult {
   factors?: string[];
   markedAt?: string;
   message?: string;
+  /** Distance from the classroom centre (m) when the session is geo-fenced. */
+  distanceMeters?: number | null;
 }
 
 /** A trusted device, mirroring the backend DeviceDto. */
@@ -477,6 +556,76 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
 // ============================================================
 // MOCK helpers
 // ============================================================
+
+/** Demo classroom used by mock sessions (≈ 40 m from the campus pin). */
+const MOCK_CLASSROOM = {
+  classroomName: "CS Block — Room 101",
+  classroomLatitude: UOH_CAMPUS.latitude + 0.00028,
+  classroomLongitude: UOH_CAMPUS.longitude + 0.00031,
+  classroomRadiusMeters: 15,
+};
+const withMockClassroom = <T extends { id: number; status?: string }>(s: T) => ({
+  ...s,
+  sectionName: (s as unknown as { section?: string }).section ?? "BCS-7A",
+  courseId: 1, sectionId: 1,
+  // Scheduled demo sessions use QR + face so the QR flow can be tried in mock mode.
+  verificationMode: (s.status === "SCHEDULED" ? "QR_FACE" : "CODE_FACE") as VerificationMode,
+  requireLocation: true,
+  ...MOCK_CLASSROOM,
+});
+
+const MOCK_NOTIFICATIONS: AppNotification[] = [
+  { id: 1, type: "SESSION_LIVE", title: "CS201 is live — mark your attendance", message: "Artificial Intelligence in CS Block — Room 101: attendance is open now. You must be inside the classroom to mark it.", link: "/student/attendance", read: false, createdAt: new Date(Date.now() - 4 * 60_000).toISOString() },
+  { id: 2, type: "ABSENT", title: "Marked ABSENT: CS205", message: "You did not mark attendance for CS205 — Data Structures, so you have been marked ABSENT.", link: "/student/history", read: false, createdAt: new Date(Date.now() - 26 * 3600_000).toISOString() },
+  { id: 3, type: "LATE", title: "Marked LATE: CS101", message: "You marked attendance more than 10 minutes after CS101 — Programming Basics started, so it was recorded as LATE.", link: "/student/history", read: true, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString() },
+  { id: 4, type: "ATTENDANCE_MARKED", title: "Attendance marked: CS301", message: "You were marked PRESENT in CS301 — Database Systems.", link: "/student/history", read: true, createdAt: new Date(Date.now() - 4 * 86400_000).toISOString() },
+];
+
+const MOCK_LATE_ABSENT: LateAbsentReport = {
+  totalLate: 9, totalAbsent: 14,
+  rows: [
+    { studentId: 11, fullName: "Ayesha Khan", registrationNumber: "UOH-CS-21-014", courseCode: "CS201", courseName: "Artificial Intelligence", sectionName: "BCS-7A", sessions: 12, present: 6, late: 2, absent: 4, flagged: 0, attendancePct: 66.7 },
+    { studentId: 12, fullName: "Hamza Ali", registrationNumber: "UOH-CS-21-022", courseCode: "CS201", courseName: "Artificial Intelligence", sectionName: "BCS-7A", sessions: 12, present: 7, late: 3, absent: 2, flagged: 0, attendancePct: 83.3 },
+    { studentId: 13, fullName: "Fatima Noor", registrationNumber: "UOH-CS-21-031", courseCode: "CS205", courseName: "Data Structures", sectionName: "BCS-7A", sessions: 10, present: 6, late: 1, absent: 3, flagged: 0, attendancePct: 70.0 },
+    { studentId: 14, fullName: "Usman Tariq", registrationNumber: "UOH-CS-21-040", courseCode: "CS205", courseName: "Data Structures", sectionName: "BCS-7A", sessions: 10, present: 7, late: 2, absent: 1, flagged: 0, attendancePct: 90.0 },
+    { studentId: 15, fullName: "Zainab Riaz", registrationNumber: "UOH-CS-21-047", courseCode: "CS201", courseName: "Artificial Intelligence", sectionName: "BCS-7A", sessions: 12, present: 9, late: 1, absent: 2, flagged: 0, attendancePct: 83.3 },
+  ],
+  recent: [
+    { studentId: 11, fullName: "Ayesha Khan", courseCode: "CS201", sectionName: "BCS-7A", sessionTitle: "Week 12 Lecture", status: "ABSENT", markedAt: new Date(Date.now() - 2 * 3600_000).toISOString() },
+    { studentId: 12, fullName: "Hamza Ali", courseCode: "CS201", sectionName: "BCS-7A", sessionTitle: "Week 12 Lecture", status: "LATE", markedAt: new Date(Date.now() - 2.2 * 3600_000).toISOString() },
+    { studentId: 13, fullName: "Fatima Noor", courseCode: "CS205", sectionName: "BCS-7A", sessionTitle: "Lab 6", status: "ABSENT", markedAt: new Date(Date.now() - 26 * 3600_000).toISOString() },
+  ],
+};
+
+/**
+ * Mock-mode mark: applies the same classroom geofence rule as the backend so
+ * the demo behaves realistically (outside the 15 m room -> exact spec error).
+ */
+async function mockMark(body: { latitude?: number; longitude?: number; locationAccuracy?: number }): Promise<MarkResult> {
+  let distanceMeters: number | null = null;
+  if (body.latitude != null && body.longitude != null) {
+    const fence = {
+      latitude: MOCK_CLASSROOM.classroomLatitude,
+      longitude: MOCK_CLASSROOM.classroomLongitude,
+      radiusMeters: MOCK_CLASSROOM.classroomRadiusMeters,
+    };
+    distanceMeters = haversineMeters({ latitude: body.latitude, longitude: body.longitude }, fence);
+    if (distanceMeters > allowedDistance(fence, body.locationAccuracy ?? 0)) {
+      await delay(null);
+      throw new ApiError("ATT_OUTSIDE_CLASSROOM", OUTSIDE_CLASSROOM_MESSAGE, 422);
+    }
+  }
+  return delay({
+    recordId: Math.floor(Math.random() * 10000),
+    status: "PRESENT",
+    riskScore: 12,
+    riskLevel: "LOW",
+    faceConfidence: 0.94,
+    factors: [],
+    message: "Attendance marked.",
+    distanceMeters: distanceMeters != null ? Math.round(distanceMeters * 10) / 10 : null,
+  });
+}
 
 const delay = <T>(value: T, ms = 250): Promise<T> =>
   new Promise(r => setTimeout(() => r(value), ms));
@@ -791,25 +940,28 @@ export const api = {
       : requestList<TeacherCourseOption>("/teacher/courses"),
 
     listSessions: () => MOCK
-      ? delay(mock.SESSIONS as unknown as TeacherSession[])
+      ? delay(mock.SESSIONS.map(withMockClassroom) as unknown as TeacherSession[])
       : requestList<TeacherSession>("/teacher/attendance-sessions"),
 
     sessionLive: (sessionId: number): Promise<LiveCounters> => MOCK
       ? delay({ present: 38, absent: 7, late: 2, suspicious: 0, pendingReview: 0, total: 45 })
       : request<LiveCounters>(`/teacher/attendance-sessions/${sessionId}/live`),
 
-    createSession: (body: { courseId: number; sectionId: number; sessionTitle?: string; requireLocation?: boolean }) => MOCK
-      ? delay({ id: 999, sessionCode: "AS-NEW", status: "SCHEDULED" } as TeacherSession)
-      // CODE_FACE = student types the code + face verification (no QR scanner
-      // in the UI, no trusted-device requirement). Matches how students mark.
-      : request<TeacherSession>("/teacher/attendance-sessions", { method: "POST", body: JSON.stringify({ ...body, verificationMode: "CODE_FACE" }) }),
+    // Default mode CODE_FACE = live code + face. Teachers can pick QR and/or
+    // turn face recognition off (optional verification) per session.
+    createSession: (body: CreateSessionBody) => MOCK
+      ? delay({ id: 999, sessionCode: "AS-NEW", status: "SCHEDULED", ...body } as unknown as TeacherSession)
+      : request<TeacherSession>("/teacher/attendance-sessions", {
+          method: "POST",
+          body: JSON.stringify({ verificationMode: "CODE_FACE", ...body }),
+        }),
 
     startSession: (id: number, body: { durationSeconds?: number; challengeType?: string }) => MOCK
-      ? delay({ session: { id, status: "ACTIVE" } as TeacherSession, challenge: { challengeId: 1, sessionId: id, challengeCode: "G7Q4M2", challengeType: "CODE_QR", expiryTime: new Date(Date.now() + 60000).toISOString(), durationSeconds: 60 } } as StartResult)
+      ? delay({ session: { id, status: "ACTIVE" } as TeacherSession, challenge: { challengeId: 1, sessionId: id, challengeCode: "G7Q4M2", qrToken: "mock-qr-token-1", challengeType: "CODE_QR", expiryTime: new Date(Date.now() + 60000).toISOString(), durationSeconds: 60 } } as StartResult)
       : request<StartResult>(`/teacher/attendance-sessions/${id}/start`, { method: "POST", body: JSON.stringify(body) }),
 
     nextChallenge: (id: number, body: { durationSeconds?: number; challengeType?: string }) => MOCK
-      ? delay({ challengeId: Math.floor(Math.random() * 1000), sessionId: id, challengeCode: "ABC123", challengeType: "CODE_QR", expiryTime: new Date(Date.now() + 60000).toISOString(), durationSeconds: 60 } as ChallengeInfo)
+      ? delay({ challengeId: Math.floor(Math.random() * 1000), sessionId: id, challengeCode: "ABC123", qrToken: "mock-qr-token-" + Date.now(), challengeType: "CODE_QR", expiryTime: new Date(Date.now() + 60000).toISOString(), durationSeconds: 60 } as ChallengeInfo)
       : request<ChallengeInfo>(`/teacher/attendance-sessions/${id}/challenges`, { method: "POST", body: JSON.stringify(body) }),
 
     closeSession: (id: number) => MOCK
@@ -831,6 +983,11 @@ export const api = {
     analytics: () => MOCK
       ? delay({ totalCourses: 0, totalStudents: 0, totalSessions: 0, activeSessions: 0, overallAttendancePct: 0, perClass: [] } as TeacherAnalytics)
       : request<TeacherAnalytics>("/teacher/analytics"),
+
+    /** Late / absent tallies per student across the teacher's classes. */
+    lateAbsentReport: () => MOCK
+      ? delay(MOCK_LATE_ABSENT)
+      : request<LateAbsentReport>("/teacher/reports/late-absent"),
   },
 
   // ----- STUDENT -----
@@ -859,7 +1016,7 @@ export const api = {
       : request<void>(`/student/enroll/${enrollmentId}`, { method: "DELETE" }),
 
     activeSessions: () => MOCK
-      ? delay(mock.SESSIONS.filter(s => s.status === "ACTIVE") as unknown as StudentSession[])
+      ? delay(mock.SESSIONS.filter(s => s.status === "ACTIVE").map(withMockClassroom) as unknown as StudentSession[])
       : requestList<StudentSession>("/student/active-sessions"),
 
     currentChallenge: (sessionId: number) => MOCK
@@ -879,16 +1036,9 @@ export const api = {
       submittedCode?: string; qrToken?: string;
       faceImage?: string; deviceToken?: string;
       latitude?: number; longitude?: number; locationAccuracy?: number;
+      mockedLocation?: boolean;
     }) => MOCK
-      ? delay({
-          recordId: Math.floor(Math.random() * 10000),
-          status: "PRESENT",
-          riskScore: 12,
-          riskLevel: "LOW",
-          faceConfidence: 0.94,
-          factors: [],
-          message: "Attendance marked.",
-        } as MarkResult)
+      ? mockMark(body)
       : request<MarkResult>("/student/attendance/mark", { method: "POST", body: JSON.stringify(body) }),
 
     registerFace: (images: string[]) => MOCK
@@ -927,6 +1077,32 @@ export const api = {
       downloadFile(
         `/reports/range/export?from=${from}&to=${to}&format=${format}${courseId ? `&courseId=${courseId}` : ""}`,
         `range-${from}-${to}.${format}`),
+  },
+
+  // ----- NOTIFICATIONS (signed-in user's own; any role) -----
+  notifications: {
+    list: (): Promise<AppNotification[]> => MOCK
+      ? delay(MOCK_NOTIFICATIONS)
+      : request<AppNotification[]>("/notifications?limit=50"),
+
+    unreadCount: (): Promise<{ count: number }> => MOCK
+      ? delay({ count: MOCK_NOTIFICATIONS.filter((n) => !n.read).length })
+      : request<{ count: number }>("/notifications/unread-count"),
+
+    markRead: (id: number): Promise<AppNotification> => MOCK
+      ? delay({ ...MOCK_NOTIFICATIONS.find((n) => n.id === id)!, read: true })
+      : request<AppNotification>(`/notifications/${id}/read`, { method: "POST" }),
+
+    markAllRead: (): Promise<{ updated: number }> => MOCK
+      ? delay({ updated: MOCK_NOTIFICATIONS.filter((n) => !n.read).length })
+      : request<{ updated: number }>("/notifications/read-all", { method: "POST" }),
+  },
+
+  // ----- CAMPUS (map centre + geofence defaults) -----
+  campus: {
+    info: (): Promise<CampusInfo> => MOCK
+      ? delay(UOH_CAMPUS)
+      : request<CampusInfo>("/campus"),
   },
 
   // ----- ANNOUNCEMENTS (read by all, posted by admin/teacher) -----

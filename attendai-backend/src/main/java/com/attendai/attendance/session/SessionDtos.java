@@ -4,6 +4,8 @@ import com.attendai.domain.attendance.AttendanceSession;
 import com.attendai.domain.attendance.ChallengeType;
 import com.attendai.domain.attendance.SessionStatus;
 import com.attendai.domain.attendance.VerificationMode;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -20,7 +22,13 @@ public final class SessionDtos {
             @NotNull Long sectionId,
             @Size(max = 200) String sessionTitle,
             VerificationMode verificationMode,
-            Boolean requireLocation
+            Boolean requireLocation,
+            // ---- Classroom geofence (optional). Lat+lng together enable it. ----
+            @Size(max = 120) String classroomName,
+            @DecimalMin("-90.0") @DecimalMax("90.0") Double classroomLatitude,
+            @DecimalMin("-180.0") @DecimalMax("180.0") Double classroomLongitude,
+            /** Allowed radius around the classroom centre; 5-100 m (10-20 m recommended). */
+            @Min(5) @Max(100) Integer classroomRadiusMeters
     ) {}
 
     public record StartSessionRequest(
@@ -39,7 +47,9 @@ public final class SessionDtos {
             Long sectionId, String sectionName,
             String sessionTitle, SessionStatus status,
             VerificationMode verificationMode, Boolean requireLocation,
-            Instant startTime, Instant endTime, Instant createdAt
+            Instant startTime, Instant endTime, Instant createdAt,
+            String classroomName, Double classroomLatitude, Double classroomLongitude,
+            Integer classroomRadiusMeters
     ) {
         public static SessionDto from(AttendanceSession s) {
             return new SessionDto(
@@ -48,7 +58,9 @@ public final class SessionDtos {
                     s.getSection().getId(), s.getSection().getSectionName(),
                     s.getSessionTitle(), s.getStatus(), s.getVerificationMode(),
                     s.getRequireLocation(),
-                    s.getStartTime(), s.getEndTime(), s.getCreatedAt()
+                    s.getStartTime(), s.getEndTime(), s.getCreatedAt(),
+                    s.getClassroomName(), s.getClassroomLatitude(), s.getClassroomLongitude(),
+                    s.getClassroomRadiusMeters()
             );
         }
     }

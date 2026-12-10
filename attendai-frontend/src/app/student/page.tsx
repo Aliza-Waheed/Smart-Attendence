@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { LatestAnnouncements } from "@/components/announcements/LatestAnnouncements";
+import { CampusMapCard } from "@/components/maps/CampusMapCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/store/authStore";
@@ -120,6 +121,13 @@ export default function StudentDashboardPage() {
         </Card>
       </div>
 
+      <CampusMapCard
+        className="mt-4"
+        subtitle="Live classrooms are shown as green circles — mark attendance only from inside them."
+        fences={live
+          .filter((s) => s.classroomLatitude != null && s.classroomLongitude != null)
+          .map((s) => ({ latitude: s.classroomLatitude!, longitude: s.classroomLongitude!, radiusMeters: s.classroomRadiusMeters ?? 15, label: `${s.courseCode} · ${s.classroomName ?? "Classroom"}` }))}
+      />
       <LatestAnnouncements role="STUDENT" className="mt-4" />
     </>
   );

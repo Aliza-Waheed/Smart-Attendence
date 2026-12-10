@@ -8,15 +8,15 @@
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap");
 
 :root {
-  --canvas: #eef2f8;
-  --canvas-alt: #e3e9f2;
+  --canvas: #F1F6F2;
+  --canvas-alt: #E4EDE6;
   --ink-900: #0b0e13;
   --ink-700: #272d38;
   --ink-500: #4c5566;
   --ink-300: #a3adbf;
-  --brand-600: #0066e6;
-  --brand-500: #0a84ff;
-  --brand-50: #eaf4ff;
+  --brand-600: #0B703A;
+  --brand-500: #0F8A47;
+  --brand-50: #E9F6EE;
 }
 
 html,
@@ -31,8 +31,8 @@ body {
   /* Layered atmospheric background: cool canvas + soft blue/violet auroras
      + barely-there grain. Cards float on top with frosted-glass effect. */
   background-image:
-    radial-gradient(circle at 12% -5%, rgba(10, 132, 255, 0.16) 0%, transparent 42%),
-    radial-gradient(circle at 95% 105%, rgba(94, 92, 230, 0.14) 0%, transparent 46%),
+    radial-gradient(circle at 12% -5%, rgba(15, 138, 71, 0.16) 0%, transparent 42%),
+    radial-gradient(circle at 95% 105%, rgba(43, 182, 115, 0.14) 0%, transparent 46%),
     radial-gradient(circle at 50% 50%, rgba(48, 200, 201, 0.05) 0%, transparent 60%);
   background-attachment: fixed;
   font-feature-settings: "ss01", "cv11";
@@ -67,8 +67,8 @@ body::before {
   border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 1px 2px rgba(10, 60, 120, 0.05),
-    0 8px 24px rgba(10, 60, 120, 0.08);
+    0 1px 2px rgba(6, 68, 36, 0.05),
+    0 8px 24px rgba(6, 68, 36, 0.08);
 }
 .glass-strong {
   background: rgba(255, 255, 255, 0.86);
@@ -77,9 +77,9 @@ body::before {
   border: 1px solid rgba(255, 255, 255, 0.92);
 }
 .glass-dark {
-  background: linear-gradient(165deg, #0a4fa0 0%, #00306f 55%, #00214d 100%);
+  background: linear-gradient(165deg, #0E7A40 0%, #075530 55%, #032B17 100%);
   border: 1px solid rgba(255, 255, 255, 0.10);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 16px 44px rgba(0, 24, 64, 0.35);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 16px 44px rgba(2, 32, 16, 0.35);
 }
 
 /* Scrollbar styling */
@@ -91,20 +91,20 @@ body::before {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(10, 132, 255, 0.20);
+  background: rgba(15, 138, 71, 0.20);
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(10, 132, 255, 0.36);
+  background: rgba(15, 138, 71, 0.36);
   background-clip: padding-box;
 }
 
 /* Selection */
 ::selection {
-  background: rgba(10, 132, 255, 0.25);
-  color: #00214d;
+  background: rgba(15, 138, 71, 0.25);
+  color: #032B17;
 }
 
 /* Subtle text-balance utility for headings */
@@ -121,7 +121,7 @@ body::before {
   position: absolute;
   inset: -4px;
   border-radius: 9999px;
-  background: rgba(10, 132, 255, 0.5);
+  background: rgba(15, 138, 71, 0.5);
   animation: ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 @keyframes ping {
@@ -178,7 +178,7 @@ body::before {
 
 /* Brand gradient text accent for hero numerals/headings */
 .text-gradient-brand {
-  background: linear-gradient(120deg, #0a84ff 0%, #5e5ce6 100%);
+  background: linear-gradient(120deg, #0F8A47 0%, #2BB673 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

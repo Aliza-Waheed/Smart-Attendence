@@ -1,4 +1,26 @@
-# AttendAI · Smart Attendance Management System
+# AttendAI · Smart Attendance Management System — University of Haripur
+
+AI-based attendance system for the **University of Haripur** (FYP). Attendance can only be
+marked when the student is **physically inside the classroom geo-fence** (10–20 m), verified
+with GPS in real time and protected against fake GPS / proxy attendance.
+
+## University of Haripur features
+
+| Feature | Where |
+|---|---|
+| **UoH green/white theme**, responsive dashboards for Admin / Teacher / Student (mobile menu, cards, charts, animations) | `attendai-frontend/tailwind.config.ts`, `src/components/layout/*` |
+| **Campus map** (Google Maps) centred on UoH main campus, on every dashboard | `src/components/maps/CampusMap.tsx`, `CampusMapCard.tsx`, `GET /api/campus` |
+| **Classroom geo-fencing** — teacher pins the classroom ("Use my current location" / map / coordinates) and a radius (default 15 m) when creating a session | `src/components/geo/ClassroomPicker.tsx`, `CreateSessionRequest.classroom*`, `V9__classroom_geofence_and_notifications.sql` |
+| **Live GPS check** — "Mark Attendance" is enabled only inside the range; outside shows *"You are outside classroom range. Attendance cannot be marked."* (even if on campus) | `src/lib/useGeofence.ts`, `src/components/geo/GeofencePanel.tsx` |
+| **Server-side verification + anti fake-GPS** — distance check, accuracy must be reported and ≤ 50 m, mock-location flag, hand-typed coordinates, impossible travel (> 50 m/s), identical coordinates shared by several students | `attendance/verification/GeoFenceVerifier.java` (+ `GeoFenceVerifierTest`) |
+| **Optional verification** — teacher chooses Live code / QR scan, with or without face recognition | Teacher → Sessions → New Session; `src/components/qr/*` |
+| **Late / absent** — marks after `APP_LATE_AFTER_MINUTES` are LATE; closing a session records ABSENT for everyone who didn't mark; teacher report with chart + CSV | `SessionLifecycleService.recordAbsentees`, `GET /api/teacher/reports/late-absent`, Teacher → Reports |
+| **Automatic notifications** — class is live, marked present / late, ABSENT, low attendance (< 75%); in-app bell + optional email | `modules/notification/*`, `GET /api/notifications` |
+
+**Configuration:** campus centre `APP_GEOFENCE_LAT/LNG` (default 33.978167, 72.912694 — verify the pin
+for your block), default classroom radius `APP_CLASSROOM_RADIUS_METERS`, late threshold
+`APP_LATE_AFTER_MINUTES`, Google Maps key `GOOGLE_MAPS_API_KEY` (optional; without it a keyless
+embed is shown). Location only works over **HTTPS** (or `localhost`) — browsers block GPS on plain HTTP.
 
 End-to-end deployment of the AI-Based Smart Attendance Management System. Three services + a database orchestrated into one stack with Docker Compose.
 
